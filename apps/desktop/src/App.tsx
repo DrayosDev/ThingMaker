@@ -113,6 +113,7 @@ export function App() {
   const view = useStore((s) => s.view);
   const announcement = useStore((s) => s.announcement);
   const reducedMotion = useStore((s) => s.uiPrefs.reducedMotion);
+  const theme = useStore((s) => s.uiPrefs.theme ?? "dark");
   const sidebarCollapsed = useStore((s) => s.sidebarCollapsed);
   const setView = useStore((s) => s.setView);
   // A quick chat's session gets the whole width: no side pane.
@@ -164,6 +165,11 @@ export function App() {
       openFromWidget(pending);
     }
   }, []);
+
+  // Colour scheme lives on <html> so every CSS variable in :root switches at once.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
   const toggleSidebar = useStore((s) => s.toggleSidebar);
   useKeyboardShortcuts();
