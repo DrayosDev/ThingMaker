@@ -1894,6 +1894,9 @@ export type UiPrefs = {
   /** Which end of a project's list receives new sessions, unless that project
    *  chose its own from its menu. Absent means the end. */
   newSessionsAtTop?: boolean;
+  /** Colour scheme: the original dark, a soft grey, or a brighter near-white light.
+   *  Absent on older saves: dark, so the look never changes under anyone. */
+  theme?: "dark" | "gray" | "light";
 };
 
 /**
