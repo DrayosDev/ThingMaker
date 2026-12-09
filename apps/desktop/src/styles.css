@@ -2593,6 +2593,23 @@ body.resizing-sidebar * {
   opacity: 1;
 }
 
+.msg-time {
+  font-size: 0.72em;
+  color: var(--muted);
+  opacity: 0.7;
+  user-select: none;
+  padding: 2px 2px 0;
+}
+
+.message-user .msg-time {
+  align-self: flex-end;
+}
+
+.card-agent-marked .msg-time {
+  grid-column: 2;
+  padding-left: 0;
+}
+
 .message-action {
   display: inline-flex;
   align-items: center;

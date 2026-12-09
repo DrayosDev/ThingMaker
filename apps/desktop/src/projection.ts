@@ -36,6 +36,10 @@ export type Message = {
   blocks: ContentBlock[];
   /** Set when a full message arrived without a `content` field. */
   contentUnknown: boolean;
+  /** Unix ms when the message was first created on this side. Absent on messages loaded from older saves. */
+  sentAt?: number;
+  /** Unix ms when the foreground turn that produced this message settled (agent only). */
+  finishedAt?: number;
 };
 
 export type Card =
@@ -112,6 +116,8 @@ export type Projection = {
   plan: { key: string; content: PlanContent } | null;
   /** The card each plan id was last drawn in, and the turn it belongs to. */
   planCards: Map<string, { key: string; turn: number }>;
+  /** Key of the most recent agent message, cleared when the foreground turn settles. */
+  lastAgentMessageKey: string | null;
 };
 
 export const EMPTY_QUEUE: QueueView = { items: [], paused: null, sending: null };
@@ -149,6 +155,7 @@ export function emptyProjection(): Projection {
     queue: EMPTY_QUEUE,
     plan: null,
     planCards: new Map(),
+    lastAgentMessageKey: null,
   };
 }
 
@@ -250,6 +257,7 @@ export function isBackground(patch: ToolPatch): boolean {
 function applyMessage(projection: Projection, role: Role, update: MessageUpdate): void {
   const key = `${role}|${update.messageId}`;
   const existing = projection.messages.get(key);
+  if (role === "agent") projection.lastAgentMessageKey = key;
   if (update.replace) {
     const message: Message = {
       key,
@@ -257,6 +265,8 @@ function applyMessage(projection: Projection, role: Role, update: MessageUpdate)
       messageId: update.messageId,
       blocks: update.hasContent ? update.content : existing?.blocks ?? [],
       contentUnknown: !update.hasContent,
+      sentAt: existing?.sentAt ?? Date.now(),
+      ...(existing?.finishedAt != null ? { finishedAt: existing.finishedAt } : {}),
     };
     projection.messages.set(key, message);
     if (!existing) projection.cards.push({ kind: "message", key, message });
@@ -277,7 +287,7 @@ function applyMessage(projection: Projection, role: Role, update: MessageUpdate)
     projection.messages.set(key, message);
     replaceCard(projection, key, { kind: "message", key, message });
   } else {
-    const message: Message = { key, role, messageId: update.messageId, blocks: [...update.content], contentUnknown: false };
+    const message: Message = { key, role, messageId: update.messageId, blocks: [...update.content], contentUnknown: false, sentAt: Date.now() };
     projection.messages.set(key, message);
     projection.cards.push({ kind: "message", key, message });
   }
@@ -348,6 +358,15 @@ export function applyEvent(projection: Projection, envelope: EventEnvelope): Pro
         if (payload.kind === "foreground") {
           projection.foreground = payload.phase;
           projection.quotaFailure = payload.phase === "failed" && (projection.quotaFailure || isQuotaExhaustion(`${payload.stopReason ?? ""} ${payload.error ?? ""}`));
+          if (payload.phase === "succeeded" && projection.lastAgentMessageKey) {
+            const msg = projection.messages.get(projection.lastAgentMessageKey);
+            if (msg) {
+              const finished = { ...msg, finishedAt: Date.now() };
+              projection.messages.set(projection.lastAgentMessageKey, finished);
+              replaceCard(projection, projection.lastAgentMessageKey, { kind: "message", key: projection.lastAgentMessageKey, message: finished });
+            }
+          }
+          projection.lastAgentMessageKey = null;
         }
         else if (payload.turnId !== undefined) projection.autonomous.delete(payload.turnId);
         projection.settledTurns += 1;
