@@ -57,6 +57,7 @@ import { withoutHandoff } from "../team";
 import { TemporaryChatButton, TemporaryChatNote } from "./TemporaryChat";
 
 import { suggestionMessages, suggestionKey, useReplySuggestion } from "../replySuggestion";
+import { MessageTimestamp } from "./MessageTimestamp";
 
 const EMPTY_LIST: never[] = [];
 
@@ -344,6 +345,7 @@ function PersonMessage({ card, sessionId }: { card: Extract<Card, { kind: "messa
         <Blocks blocks={shownBlocks(card)} markdown={false} onLink={(url) => (opensInPanel(url) ? openArtifact(url) : void openUrl(url))} workspaceId={workspaceId} />
       </article>
       <MessageActions card={card} sessionId={sessionId} />
+      <MessageTimestamp at={card.message.sentAt} />
     </div>
   );
 }
@@ -378,6 +380,7 @@ function CardBody({ card, sessionId }: { card: Card; sessionId: string }) {
               <Blocks blocks={card.message.blocks} editIn={sessionId} markdown onLink={onLink} workspaceId={workspaceId} />
             </div>
             <MessageActions card={card} sessionId={sessionId} />
+            {card.message.finishedAt != null && <MessageTimestamp at={card.message.finishedAt} />}
           </article>
         );
       }
