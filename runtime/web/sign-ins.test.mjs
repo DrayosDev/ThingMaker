@@ -72,7 +72,7 @@ test("sessions sharing the store never undo each other's sign-ins", async () => 
     const a = signInStore(folder, () => key), b = signInStore(folder, () => key);
     assert.equal(await a.sites(), 0);
     await a.add([cookie("imported", "1", ".github.com")]);
-    assert.equal((await stat(join(folder, "sign-ins.json"))).mode & 0o777, 0o600);
+    if (process.platform !== "win32") assert.equal((await stat(join(folder, "sign-ins.json"))).mode & 0o777, 0o600);
 
     const startA = await a.load();
     const startB = await b.load();
