@@ -126,6 +126,8 @@ it("uses the Mac shortcut to stop and Escape to cancel without touching the draf
   render(<Composer />);
   fireEvent.keyDown(window, { key: "D", metaKey: true, shiftKey: true });
   await waitFor(() => expect(api.voiceStart).toHaveBeenCalled());
+  // Stopping needs the recording state, which is set after voiceStart resolves.
+  await screen.findByRole("button", { name: "Stop dictation" });
   fireEvent.keyDown(window, { key: "D", metaKey: true, shiftKey: true });
   expect(api.voiceStop).toHaveBeenLastCalledWith(expect.any(String));
   fireEvent.keyDown(window, { key: "Escape" });
