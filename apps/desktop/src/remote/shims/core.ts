@@ -53,6 +53,21 @@ const LOCAL: Record<string, (args: Args) => Promise<unknown>> = {
   async attachment_add_paths() {
     return notOnThePhone("Attaching files by path");
   },
+  async attachment_read_media() {
+    return notOnThePhone("Attaching a video by path");
+  },
+  async media_transcribe() {
+    return notOnThePhone("Transcribing a video");
+  },
+  async video_frames_save() {
+    return notOnThePhone("Saving video frames");
+  },
+  async video_frames_usage() {
+    return { files: 0, bytes: 0 };
+  },
+  async video_frames_clear() {
+    return notOnThePhone("Deleting video frames");
+  },
   async reveal_in_finder() {
     return notOnThePhone("Showing a file in its folder");
   },

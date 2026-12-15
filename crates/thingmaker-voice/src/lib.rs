@@ -1,6 +1,8 @@
 //! The microphone and model stay native. No audio is sent to a provider or written to disk.
 //! One bounded recording at a time; provisional inference runs away from capture.
 mod live;
+mod file;
+pub use file::{Segment, MAX_FILE_SECONDS};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use serde::Serialize;
 use sha2::{Digest, Sha256};

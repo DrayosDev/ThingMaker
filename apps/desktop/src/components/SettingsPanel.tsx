@@ -26,6 +26,7 @@ import { redactText } from "../redact";
 import { chooseLanguage, languageChoice, t, type LanguageChoice } from "../i18n";
 import { ContinuitySettings } from "./ContinuitySettings";
 import { VoiceSettings } from "./VoiceSettings";
+import { VideoSettings } from "./VideoSettings";
 import { PhoneSection } from "./PhoneSection";
 import { IntegrationsSettings } from "./IntegrationsPanel";
 import { ProviderMark } from "./ProviderMark";
@@ -354,6 +355,7 @@ function ChatTab({ settings, update }: TabProps) {
       </SettingGroup>
 
       <VoiceSettings settings={settings} update={update} modelChoices={suggestionChoices} />
+      <VideoSettings />
       <SettingGroup>
         <Fold name={t("Keyboard shortcuts")}>
           <div className="set-shortcuts">

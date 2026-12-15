@@ -1,6 +1,6 @@
 //! Prompt attachments (UX-06, UX-07).
 //!
-//! Direct media and extracted MD, JSON, TXT, DOCX and PDF documents, at most eight
+//! Direct media and extracted plain-text, DOCX and PDF documents, at most eight
 //! per prompt, 10 MiB each and 20 MiB total, further restricted by the
 //! negotiated prompt capabilities. Content is sniffed natively (extension and
 //! declared type are not trusted), snapshotted into private storage before
@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::DesktopError;
-use crate::documents::{DocumentExtraction, extract_document};
+use crate::documents::{DocumentExtraction, extract_document, extract_text_document};
 
 pub const MAX_ATTACHMENTS: usize = 8;
 pub const MAX_ATTACHMENT_BYTES: u64 = 10 * 1024 * 1024;
@@ -204,16 +204,21 @@ impl AttachmentStore {
         }
         let (kind, mime, document) = match document_mime(name) {
             Some(mime) => (MediaKind::Document, mime, Some(extract_document(name, bytes)?)),
-            None => {
-                let (kind, mime) = sniff_media(bytes).ok_or_else(|| {
-                    DesktopError::unsupported("supported attachments: PNG, JPEG, GIF, WebP, WAV, MP3, MD, JSON, TXT, DOCX and PDF")
-                })?;
-                (kind, mime, None)
-            }
+            // A UTF-16 LE BOM also matches the loose MPEG sync sniff. Reserve
+            // BOM-marked text for the text decoder rather than treating it as audio.
+            None => match sniff_media(bytes).filter(|_| !bytes.starts_with(&[0xff, 0xfe])) {
+                Some((kind, mime)) => (kind, mime, None),
+                None => {
+                    let document = extract_text_document(name, bytes).map_err(|_| {
+                        DesktopError::unsupported("supported attachments: PNG, JPEG, GIF, WebP images, WAV/MP3 audio, PDF, DOCX and any plain-text file")
+                    })?;
+                    (MediaKind::Document, "text/plain", Some(document))
+                }
+            },
         };
         let (width, height) = checked_dimensions(kind, bytes, mime)?;
         let mut safe_name: String = name.chars().filter(|c| !c.is_control()).take(200).collect();
-        if kind == MediaKind::Document && document_mime(&safe_name) != Some(mime) {
+        if kind == MediaKind::Document && document_mime(name).is_some() && document_mime(&safe_name) != Some(mime) {
             let extension = Path::new(name).extension().and_then(|value| value.to_str()).unwrap_or("txt");
             safe_name = format!("{}.{}", safe_name.chars().take(190).collect::<String>(), extension);
         }
@@ -279,7 +284,7 @@ impl AttachmentStore {
             if metadata.document.text.len() > crate::documents::MAX_DOCUMENT_TEXT_BYTES
                 || metadata.document.warnings.len() > 8 || warning_bytes > 1024
                 || metadata.name.chars().count() > 200
-                || document_mime(&metadata.name) != Some(metadata.mime.as_str())
+                || document_mime(&metadata.name).unwrap_or("text/plain") != metadata.mime
             {
                 return Err(DesktopError::limit_exceeded("document metadata is invalid or exceeds extraction limits; attach the file again"));
             }
@@ -490,6 +495,85 @@ mod tests {
         assert!(text.contains("Original content"));
         assert!(text.contains("notes.md"));
         assert!(!text.contains("Replacement content"));
+    }
+
+    #[test]
+    fn plain_text_files_round_trip_without_changing_their_names() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = AttachmentStore::new(temp.path());
+        for (name, text) in [
+            ("data.csv", "name,value\nhello,42\n"),
+            ("app.log", "INFO\tready\r\n"),
+            ("config.yaml", "enabled: true\n"),
+            ("main.rs", "fn main() {}\n"),
+            ("README", "No extension\n"),
+            (".env", "KEY=value\n"),
+            ("config.toml", "enabled = true\n"),
+            ("page.html", "<html>hello</html>"),
+            ("icon.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>"),
+        ] {
+            let attached = store.add_bytes(name, text.as_bytes(), None).unwrap();
+            assert_eq!(attached.kind, MediaKind::Document);
+            assert_eq!(attached.mime, "text/plain");
+            assert_eq!(attached.name, name);
+            assert_eq!(attached.document.as_ref().unwrap().text, text);
+            let (loaded, bytes) = store.load(&attached.id).unwrap();
+            assert_eq!(loaded, attached);
+            assert_eq!(bytes, text.as_bytes());
+        }
+    }
+
+    #[test]
+    fn fallback_text_accepts_unicode_boms_and_keeps_extraction_limits() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = AttachmentStore::new(temp.path());
+        let text = "Hello \u{1f600}\tworld\r\n";
+        for little in [true, false] {
+            let mut bytes = if little { vec![0xff, 0xfe] } else { vec![0xfe, 0xff] };
+            for unit in text.encode_utf16() {
+                bytes.extend_from_slice(&if little { unit.to_le_bytes() } else { unit.to_be_bytes() });
+            }
+            let attached = store.add_bytes("utf16.log", &bytes, None).unwrap();
+            assert_eq!(attached.document.as_ref().unwrap().text, text);
+            assert_eq!(store.load(&attached.id).unwrap(), (attached, bytes));
+        }
+        let attached = store.add_bytes("utf8.log", b"\xef\xbb\xbfHello", None).unwrap();
+        assert_eq!(attached.document.unwrap().text, "Hello");
+        let attached = store.add_bytes("large.log", &vec![b'x'; crate::documents::MAX_DOCUMENT_TEXT_BYTES + 1], None).unwrap();
+        let (loaded, _) = store.load(&attached.id).unwrap();
+        let document = loaded.document.unwrap();
+        assert_eq!(document.text.len(), crate::documents::MAX_DOCUMENT_TEXT_BYTES);
+        assert!(document.warnings.iter().any(|w| w.starts_with("Text truncated:")));
+    }
+
+    #[test]
+    fn fallback_text_refuses_binary_controls_and_invalid_encodings() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = AttachmentStore::new(temp.path());
+        for bytes in [b"hello\0world".as_slice(), b"PK\x03\x04\0zip", b"MZ\x90\0exe", b"\xffinvalid", b"bad\x1bcontrol", b"\xff\xfe\0\0", b"\xff\xfea"] {
+            let error = store.add_bytes("renamed.csv", bytes, None).unwrap_err();
+            assert_eq!(error.code, crate::error::ErrorCode::Unsupported);
+            assert!(error.message.contains("any plain-text file"));
+        }
+        assert!(store.add_bytes("empty.log", b"", None).is_err());
+        assert!(store.add_bytes("large.log", &vec![b'x'; MAX_ATTACHMENT_BYTES as usize + 1], None).is_err());
+        assert!(store.add_bytes("invalid.json", b"plain text", None).is_err());
+    }
+
+    #[test]
+    fn known_extension_mime_mismatch_is_rejected_even_with_matching_hash() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = AttachmentStore::new(temp.path());
+        let bytes = b"plain text";
+        let attached = store.add_bytes("notes.log", bytes, None).unwrap();
+        let metadata = StoredDocument {
+            name: "forged.pdf".into(), mime: "text/plain".into(),
+            document: attached.document.unwrap(),
+        };
+        let id = document_id(&metadata.name, &metadata.mime, bytes);
+        std::fs::write(store.dir().join(&id), bytes).unwrap();
+        std::fs::write(store.dir().join(format!("{id}.document.json")), serde_json::to_vec(&metadata).unwrap()).unwrap();
+        assert!(store.load(&id).is_err());
     }
 
     #[test]

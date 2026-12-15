@@ -11,6 +11,8 @@ pub mod screen_stream;
 pub mod screen_tools;
 pub mod suggestions;
 pub mod voice;
+pub mod media_transcribe;
+pub mod video_frames;
 pub mod artifacts;
 pub mod attachments;
 pub mod catalogs;

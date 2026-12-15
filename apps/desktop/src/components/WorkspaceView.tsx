@@ -246,7 +246,8 @@ export function StartBox({
   const addAttachments = useStore((state) => state.addAttachments);
   const removeAttachment = useStore((state) => state.removeAttachment);
   const receiveAttachments = useCallback((files: AttachmentSnapshot[]) => addAttachments(attachmentKey, files), [attachmentKey, addAttachments]);
-  const fileDrop = useFileDrop(receiveAttachments, trusted);
+  // No session yet, so nothing is known of what the agent accepts: pictures go, the sound of a video waits.
+  const fileDrop = useFileDrop(receiveAttachments, trusted, { image: true, audio: false, room: 8 - attachments.length, workspaceId });
   const localModels = useStore((s) => s.providerModels.local);
   // A local image model needs no Ollama: a session on one can start without it.
   const ready = (candidate: Provider) =>
@@ -280,8 +281,9 @@ export function StartBox({
   return (
     <div className={`home-start${fileDrop.dropping ? " drop-target" : ""}`} {...fileDrop.handlers}>
       <AttachmentChips files={attachments} onRemove={(id) => removeAttachment(attachmentKey, id)} />
-      {fileDrop.uploading && <span className="small muted" role="status">{t("Reading files…")}</span>}
+      {fileDrop.uploading && <span className="small muted" role="status">{fileDrop.progress === null ? t("Reading files…") : t("Reading video… {percent}%", { percent: Math.round(fileDrop.progress * 100) })}</span>}
       {fileDrop.dropping && <span className="small" role="status">{t("Drop files to attach them")}</span>}
+      {!fileDrop.uploading && fileDrop.note && <span className="small muted" role="status">{fileDrop.note}</span>}
       <textarea
         aria-label={t("Prompt")}
         className="home-start-input"

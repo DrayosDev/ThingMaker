@@ -118,6 +118,37 @@ pub async fn attachment_add_paths(request: AttachPathsRequest, state: State<'_, 
     Ok(out)
 }
 
+/// Read a dropped video for decoding in the webview, without storing it.
+#[tauri::command]
+pub async fn attachment_read_media(path: String) -> CommandResult<tauri::ipc::Response> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::Read;
+        const MAX_VIDEO_BYTES: u64 = 300 * 1024 * 1024;
+        let path = PathBuf::from(path);
+        let extension = path.extension().and_then(|value| value.to_str()).unwrap_or("").to_ascii_lowercase();
+        if !matches!(extension.as_str(), "mp4" | "m4v" | "mov" | "webm" | "ogv") {
+            return Err(DesktopError::unsupported("supported videos: MP4, M4V, MOV, WebM and OGV"));
+        }
+        if !std::fs::metadata(&path).map_err(|e| DesktopError::io(e.to_string()))?.is_file() {
+            return Err(DesktopError::io("not a regular file"));
+        }
+        let file = std::fs::File::open(&path).map_err(|e| DesktopError::io(e.to_string()))?;
+        let metadata = file.metadata().map_err(|e| DesktopError::io(e.to_string()))?;
+        if !metadata.is_file() {
+            return Err(DesktopError::io("not a regular file"));
+        }
+        if metadata.len() > MAX_VIDEO_BYTES {
+            return Err(DesktopError::limit_exceeded("video exceeds 300 MiB"));
+        }
+        let mut bytes = Vec::new();
+        file.take(MAX_VIDEO_BYTES + 1).read_to_end(&mut bytes).map_err(|e| DesktopError::io(e.to_string()))?;
+        if bytes.len() as u64 > MAX_VIDEO_BYTES {
+            return Err(DesktopError::limit_exceeded("video exceeds 300 MiB"));
+        }
+        Ok(tauri::ipc::Response::new(bytes))
+    }).await.map_err(|e| DesktopError::io(e.to_string()))?
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AttachBytesRequest {

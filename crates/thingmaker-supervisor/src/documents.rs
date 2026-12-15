@@ -74,6 +74,11 @@ pub fn extract_document(name: &str, bytes: &[u8]) -> Result<DocumentExtraction, 
     Ok(out.finish())
 }
 
+/// Extract plain text independently of the filename's extension.
+pub fn extract_text_document(_name: &str, bytes: &[u8]) -> Result<DocumentExtraction, DesktopError> {
+    extract_document("document.txt", bytes)
+}
+
 fn decode_text(bytes: &[u8]) -> Result<String, DesktopError> {
     let invalid = || {
         DesktopError::unsupported("Document must contain valid UTF-8 or BOM-marked UTF-16 text.")
@@ -486,6 +491,16 @@ fn page_summary(pages: &BTreeSet<u32>) -> String {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn plain_text_fallback_is_independent_of_extension() {
+        let bytes = b"not JSON\tbut plain text\r\n";
+        assert!(extract_document("config.yaml", bytes).is_err());
+        assert_eq!(
+            extract_text_document("config.yaml", bytes).unwrap(),
+            extract_document("config.txt", bytes).unwrap()
+        );
+    }
 
     #[test]
     fn documents_without_visible_text_report_empty_extraction() {

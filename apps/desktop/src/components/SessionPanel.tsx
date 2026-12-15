@@ -781,7 +781,12 @@ export function SessionPanel({ sessionId }: { sessionId: string }) {
    *  the top loads one page. */
   const growingRef = useRef<{ height: number; top: number } | null>(null);
   const receiveAttachments = useCallback((files: AttachmentSnapshot[]) => addAttachments(sessionId, files), [sessionId, addAttachments]);
-  const fileDrop = useFileDrop(receiveAttachments, tab === "transcript" && !!session && session.projection.process !== "exited");
+  const fileDrop = useFileDrop(receiveAttachments, tab === "transcript" && !!session && session.projection.process !== "exited", {
+    image: session?.projection.capabilities?.promptImage ?? false,
+    audio: session?.projection.capabilities?.promptAudio ?? false,
+    room: 8 - attachments.length,
+    ...(session?.workspaceId ? { workspaceId: session.workspaceId } : {}),
+  });
   const [mention, setMention] = useState<{ token: string; matches: string[]; index: number; truncated: boolean; copy: boolean } | null>(null);
 
   // The transcript follows new output only while it is scrolled to the
@@ -1322,8 +1327,9 @@ export function SessionPanel({ sessionId }: { sessionId: string }) {
         <NestedBanner sessionId={sessionId} />
         <NestedReportsStrip sessionId={sessionId} />
         <div className="composer-card">
-        {fileDrop.uploading && <span className="small muted" role="status">{t("Reading files…")}</span>}
+        {fileDrop.uploading && <span className="small muted" role="status">{fileDrop.progress === null ? t("Reading files…") : t("Reading video… {percent}%", { percent: Math.round(fileDrop.progress * 100) })}</span>}
         {fileDrop.dropping && <span className="small" role="status">{t("Drop files to attach them")}</span>}
+        {!fileDrop.uploading && fileDrop.note && <span className="small muted" role="status">{fileDrop.note}</span>}
         <AttachmentTiles files={attachments} onRemove={(id) => removeAttachment(sessionId, id)} warning={mediaOk.image ? undefined : t("runtime did not advertise image prompts")} />
         {(attachments.some((a) => a.kind !== "image") || mentions.length > 0) && (
           <div className="attachment-strip">
@@ -1427,7 +1433,7 @@ export function SessionPanel({ sessionId }: { sessionId: string }) {
                 .then((snapshots) => addAttachments(sessionId, snapshots))
                 .catch(setError)
             }
-            title={t("Attach images, audio, Markdown, JSON, TXT, DOCX or PDF (8 files, 10 MiB each, 20 MiB total). Type @ to mention a file.")}
+            title={t("Attach images, audio, video, PDF, DOCX or any text file (8 files, 10 MiB each, 20 MiB total). Videos become frames and a transcript. Type @ to mention a file.")}
             type="button"
           >
             <IconPaperclip />

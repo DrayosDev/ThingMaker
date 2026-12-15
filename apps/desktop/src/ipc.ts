@@ -6,6 +6,7 @@
  * commands enumerated in `@thingmaker/contracts`.
  */
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import {
   COMMANDS,
   type BackgroundOutput,
@@ -345,6 +346,31 @@ export const api = {
   localImage: (path: string) => call<WorkspaceImage>(COMMANDS.localImage, { path }),
   attachmentPick: () => call<AttachmentSnapshot[]>(COMMANDS.attachmentPick),
   attachmentAddPaths: (paths: string[]) => call<AttachmentSnapshot[]>(COMMANDS.attachmentAddPaths, { request: { paths } }),
+  /** A dropped video's raw bytes, for the webview to take frames and sound from. */
+  attachmentReadMedia: (path: string) => call<ArrayBuffer>(COMMANDS.attachmentReadMedia, { path }),
+  /** What is said in 16 kHz mono 16-bit sound, written out on this computer by the voice model. */
+  mediaTranscribe: async (pcm: Uint8Array, onProgress?: (done: number, total: number) => void): Promise<{ start: number; text: string }[]> => {
+    const stop = onProgress
+      ? await listen<{ done: number; total: number }>("media-transcribe-progress", (event) => onProgress(event.payload.done, event.payload.total)).catch(() => null)
+      : null;
+    try {
+      return await invoke<{ start: number; text: string }[]>(COMMANDS.mediaTranscribe, pcm);
+    } catch (error) {
+      throw toDesktopError(error);
+    } finally {
+      stop?.();
+    }
+  },
+  /** One file of a video's folder in the project: its frames and its index. */
+  videoFramesSave: async (workspaceId: string, folder: string, file: string, bytes: Uint8Array): Promise<void> => {
+    try {
+      await invoke<void>(COMMANDS.videoFramesSave, bytes, { headers: { "x-workspace-id": workspaceId, "x-folder": folder, "x-file": file } });
+    } catch (error) {
+      throw toDesktopError(error);
+    }
+  },
+  videoFramesUsage: (workspaceId: string) => call<{ files: number; bytes: number }>(COMMANDS.videoFramesUsage, { workspaceId }),
+  videoFramesClear: (workspaceId: string) => call<void>(COMMANDS.videoFramesClear, { workspaceId }),
   attachmentAddBytes: (name: string, dataBase64: string) => call<AttachmentSnapshot>(COMMANDS.attachmentAddBytes, { request: { name, dataBase64 } }),
   attachmentPreview: (id: string) => call<AttachmentPreview>(COMMANDS.attachmentPreview, { request: { id } }),
   workspaceSearchFiles: (workspaceId: string, query: string, limit = 20) =>
