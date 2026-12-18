@@ -30,6 +30,7 @@ const USES = (): Record<Provider, string> => ({
   codex: t("Uses your ChatGPT plan"),
   gemini: t("Signs in through the Antigravity app"),
   local: t("Runs on this computer through Ollama. Free and private, no account needed."),
+  deepseek: t("Uses your DeepSeek API key: you pay for what you use"),
 });
 
 /** Where to get the providers ThingMaker cannot install itself. */

@@ -150,6 +150,7 @@ fn arguments_for(provider: Provider, model: &str, scratch: &std::path::Path, ins
             ]
         }
         Provider::Local => return Err(DesktopError::io("local suggestions use Ollama directly")),
+        Provider::Deepseek => return Err(DesktopError::unsupported("reply suggestions are not offered on DeepSeek")),
     };
     let mut args: Vec<String> = args.into_iter().map(str::to_string).collect();
     if provider == Provider::Codex {

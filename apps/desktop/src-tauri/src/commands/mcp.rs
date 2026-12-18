@@ -55,6 +55,7 @@ fn program(state: &AppState, provider: Provider) -> CommandResult<PathBuf> {
         }
         Provider::Codex | Provider::Gemini => Ok(resolved.program),
         Provider::Local => Err(DesktopError::unsupported("Local Models sessions do not use MCP servers")),
+        Provider::Deepseek => Err(DesktopError::unsupported("DeepSeek sessions do not use the MCP servers installed for other agents")),
     }
 }
 

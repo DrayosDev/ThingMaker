@@ -21,6 +21,7 @@ pub mod git;
 pub mod mcp;
 pub mod member_resources;
 pub mod odyssey;
+pub mod deepseek;
 pub mod providers;
 pub mod review;
 pub mod runtime_env;

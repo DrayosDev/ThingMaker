@@ -49,6 +49,7 @@ pub(crate) fn auth_status(resolved: &ResolvedProvider, folder: Option<&Path>, ge
         Provider::Gemini => gemini::probe::read_status_with_identity(&resolved.program, folder, Duration::from_secs(30), || gemini_accounts && can_probe_quota()),
         // "Signed in" for Local Models means Ollama answers: there is no
         // account. Its version stands where an account would.
+        Provider::Deepseek => super::deepseek::auth_status(),
         Provider::Local => match thingmaker_supervisor::agents::local::ollama::Ollama::local().version() {
             Ok(version) => ProviderAuthStatus { setup_required: None, provider: Provider::Local, logged_in: Some(true), method: Some("ollama".into()), account: Some(format!("Ollama {version}")), plan: None, problem: None },
             Err(problem) => ProviderAuthStatus { setup_required: None, provider: Provider::Local, logged_in: Some(false), method: Some("ollama".into()), account: None, plan: None, problem: Some(problem) },
@@ -219,6 +220,7 @@ pub fn provider_login_start(provider: Provider, on_event: Channel<LoginEvent>, a
         Provider::Codex => (codex::probe::login_args(), codex::probe::environment(folder.as_deref()).with_program_dir(&resolved.program)),
         Provider::Gemini => return Err(DesktopError::unsupported(gemini::probe::SIGN_IN_HINT)),
         Provider::Local => return Err(DesktopError::unsupported("Local Models need no sign-in: start Ollama instead.")),
+        Provider::Deepseek => return Err(DesktopError::unsupported("DeepSeek signs in with an API key: add it in Providers.")),
     };
     let program: PathBuf = resolved.program;
     let run_id = thingmaker_supervisor::storage::new_id();
@@ -302,6 +304,9 @@ pub async fn provider_models(provider: Provider, state: State<'_, AppState>) -> 
     if provider == Provider::Local {
         return local_models(&state).await;
     }
+    if provider == Provider::Deepseek {
+        return Ok(super::deepseek::models().await);
+    }
     let resolved = state.resolve_provider(provider)?;
     let folder = state.try_account_folder(provider, None)?;
     // The app's own data directory, not a project: asking for the catalog
@@ -311,7 +316,7 @@ pub async fn provider_models(provider: Provider, state: State<'_, AppState>) -> 
         Provider::Claude => claude::auth::read_models_for_account(&resolved.program, &resolved.prefix_args, &scratch, folder.as_deref(), Duration::from_secs(45)).map_err(DesktopError::io),
         Provider::Codex => codex::probe::read_models(&resolved.program, folder.as_deref(), Duration::from_secs(45)).map_err(DesktopError::io),
         Provider::Gemini => gemini::probe::read_models_for_account(&resolved.program, folder.as_deref(), Duration::from_secs(45)).map_err(DesktopError::io),
-        Provider::Local => unreachable!("local models are listed above"),
+        Provider::Local | Provider::Deepseek => unreachable!("local and DeepSeek models are listed above"),
     })
     .await
     .map_err(|error| DesktopError::io(error.to_string()))?
@@ -401,6 +406,7 @@ pub async fn provider_quota(provider: Provider, state: State<'_, AppState>) -> C
                 gemini::quota::read_quota_while_active(&resolved.program, folder.as_deref(), Duration::from_secs(30), can_probe_quota)
             }
             Provider::Local => return Err(DesktopError::unsupported("Local Models are free and have no quota.")),
+            Provider::Deepseek => return Err(DesktopError::unsupported("DeepSeek has no quota: its balance is shown instead.")),
         }
         .map(Some)
         .map_err(DesktopError::io)
@@ -429,6 +435,7 @@ pub async fn provider_logout(provider: Provider, account: Option<String>, state:
             return gemini::probe::logout_for_account(&resolved.program, folder, Duration::from_secs(15)).await.map_err(DesktopError::io);
         }
         Provider::Local => return Err(DesktopError::unsupported("Local Models have no account to sign out of.")),
+        Provider::Deepseek => return super::deepseek::deepseek_key_clear(state).map(|_| ()),
     };
     let program = resolved.program;
     tauri::async_runtime::spawn_blocking(move || {

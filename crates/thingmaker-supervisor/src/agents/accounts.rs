@@ -46,7 +46,7 @@ pub fn folder_variable(provider: Provider) -> Option<&'static str> {
     match provider {
         Provider::Claude => Some("CLAUDE_CONFIG_DIR"),
         Provider::Codex => Some("CODEX_HOME"),
-        Provider::Gemini | Provider::Local => None,
+        Provider::Gemini | Provider::Local | Provider::Deepseek => None,
     }
 }
 

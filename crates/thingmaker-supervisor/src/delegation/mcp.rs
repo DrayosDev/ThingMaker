@@ -337,6 +337,11 @@ pub async fn handle(delegation: &Delegation, caller: &Caller, message: &Value) -
         "prompts/list" => json!({ "prompts": [] }),
         other => return Some(rpc_error(&id, -32601, &format!("method not found: {other}"))),
     };
+    // A DeepSeek leader pays for every token of what it awaits: see `agents::deepseek::team`.
+    let result = match caller {
+        Caller::Orchestrator { provider: crate::agents::Provider::Deepseek, .. } if method == "tools/call" => crate::agents::deepseek::team::lean_result(result),
+        _ => result,
+    };
     Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
 }
 

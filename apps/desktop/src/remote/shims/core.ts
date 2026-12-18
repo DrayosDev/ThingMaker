@@ -42,6 +42,13 @@ const LOCAL: Record<string, (args: Args) => Promise<unknown>> = {
     for (const file of files) added.push(await bridge().call("attachment_add_bytes", { request: file }));
     return added;
   },
+  // An API key is typed on the computer: it does not travel over the bridge.
+  async deepseek_key_set() {
+    return notOnThePhone("Adding the DeepSeek API key");
+  },
+  async deepseek_key_clear() {
+    return notOnThePhone("Removing the DeepSeek API key");
+  },
   async open_external(args) {
     // Leaving the screens opens it outside the app.
     window.location.href = String(args?.url ?? "");

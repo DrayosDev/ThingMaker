@@ -108,6 +108,9 @@ pub struct ClaudeLaunchOptions {
     /// A Local Models session (`Provider::Local`): a chat started as
     /// ThingMaker's own chat agent, or Claude Code pointed at Ollama.
     pub local: Option<crate::agents::local::LocalTarget>,
+    /// A DeepSeek session (`Provider::Deepseek`): this adapter pointed at
+    /// DeepSeek's Anthropic-compatible API (see `agents::deepseek`).
+    pub deepseek: Option<crate::agents::deepseek::DeepseekTarget>,
     /// The account's settings folder (`CLAUDE_CONFIG_DIR`) when it is not
     /// the person's own; see `agents::accounts`.
     pub config_dir: Option<PathBuf>,
@@ -131,6 +134,7 @@ impl ClaudeLaunchOptions {
             disallowed_tools: Vec::new(),
             append_system_prompt: None,
             local: None,
+            deepseek: None,
             config_dir: None,
             resources: None,
             resource_plugins: Vec::new(),
@@ -212,6 +216,15 @@ impl ClaudeLaunchOptions {
             append = Some(match append {
                 Some(text) => format!("{text}\n\n/no_think"),
                 None => "/no_think".to_string(),
+            });
+        }
+        // DeepSeek rides Claude Code's tools, whose prompt names the program
+        // and not the model: say who is answering, briefly (it is sent every turn).
+        if let Some(deepseek) = &self.deepseek {
+            let who = deepseek.system_prompt();
+            append = Some(match append {
+                Some(text) => format!("{who}\n\n{text}"),
+                None => who,
             });
         }
         if let Some(append) = append {
@@ -356,6 +369,17 @@ mod tests {
         );
         options.append_system_prompt = Some("You lead a team.".into());
         assert_eq!(options.session_meta().unwrap()["systemPrompt"], serde_json::json!({"append": "You lead a team."}));
+    }
+
+    #[test]
+    fn a_deepseek_session_says_who_is_answering_before_any_team_guidance() {
+        let mut options = ClaudeLaunchOptions::new("/work", "/usr/bin/node", vec!["adapter.js".into()]);
+        options.deepseek = Some(crate::agents::deepseek::DeepseekTarget { model: "deepseek-flash".into(), effort: None, key: crate::agents::deepseek::ApiKey::new("sk-test-123").unwrap(), home: "/data/deepseek".into() });
+        options.append_system_prompt = Some("Lead the team.".into());
+        let meta = options.session_meta().unwrap();
+        let text = meta["systemPrompt"]["append"].as_str().unwrap();
+        assert!(text.starts_with("You are DeepSeek (model deepseek-flash)"), "{text}");
+        assert!(text.ends_with("Lead the team."), "{text}");
     }
 
     #[test]

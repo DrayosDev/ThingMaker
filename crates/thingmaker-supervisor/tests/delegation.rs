@@ -102,6 +102,19 @@ impl WorkerLauncher for MockLauncher {
                 options.permission_mode = PermissionStance::AcceptEdits;
                 (LaunchTarget::executable(python), AgentLaunch::Claude(options))
             }
+            // A DeepSeek worker is the Claude adapter with a DeepSeek target, so the
+            // mock stands in for it with the target (and a made-up key) set.
+            Provider::Deepseek => {
+                let mut options = ClaudeLaunchOptions::new(&spec.root, python.clone(), vec![fixture("mock-claude-acp.py")]);
+                options.permission_mode = PermissionStance::AcceptEdits;
+                options.deepseek = Some(thingmaker_supervisor::agents::deepseek::DeepseekTarget {
+                    model: spec.slot.model.clone().unwrap_or_else(|| "deepseek-flash".into()),
+                    effort: None,
+                    key: thingmaker_supervisor::agents::deepseek::ApiKey::new("sk-test").unwrap(),
+                    home: spec.root.join("deepseek"),
+                });
+                (LaunchTarget::executable(python), AgentLaunch::Claude(options))
+            }
         };
         let actors = self.actors.clone();
         Box::pin(async move {
@@ -947,4 +960,31 @@ async fn a_message_is_written_as_the_senders_with_a_receipt_kept_before_it_goes(
         }
         service.release("lead").await;
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_deepseek_worker_reports_and_a_deepseek_leader_reads_lean_results() {
+    use thingmaker_supervisor::delegation::mcp;
+    let Some((service, launcher, _)) = service(&[]) else { return };
+    let dir = tempfile::tempdir().unwrap();
+    let mut combo = team();
+    combo.workers.push(WorkerSlot { name: "deep".into(), provider: Provider::Deepseek, model: Some("deepseek-flash".into()), effort: None, capabilities: vec!["code".into()], note: None, prompt: None, resources: None });
+    service.register("lead", Provider::Claude, dir.path().into(), combo.clone());
+    let job = service.delegate("lead", DelegateArgs { task: "Tidy the notes".into(), worker: Some("deep".into()), ..Default::default() }).unwrap();
+    assert_eq!(job.provider, Provider::Deepseek);
+    let done = service.await_jobs("lead", &[job.id.clone()], Duration::from_secs(30), false).await.unwrap();
+    assert_eq!(done[0].status, JobStatus::Succeeded, "{done:?}");
+    let launched = launcher.launched.lock().unwrap();
+    assert_eq!(launched.iter().filter(|spec| spec.slot.provider == Provider::Deepseek).count(), 1);
+    drop(launched);
+
+    // The same question asked by a Claude leader and by a DeepSeek one: the DeepSeek leader's answer has no structured twin.
+    let claude_token = service.register("claude-lead", Provider::Claude, dir.path().into(), combo.clone());
+    let deepseek_token = service.register("deepseek-lead", Provider::Deepseek, dir.path().into(), combo);
+    let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "list_workers", "arguments": {}}});
+    let wide = mcp::handle(&service, &service.caller_for_token(&claude_token).unwrap(), &list).await.unwrap();
+    let lean = mcp::handle(&service, &service.caller_for_token(&deepseek_token).unwrap(), &list).await.unwrap();
+    assert!(wide["result"].get("structuredContent").is_some());
+    assert!(lean["result"].get("structuredContent").is_none());
+    assert!(lean["result"]["content"][0]["text"].as_str().unwrap().len() < wide["result"]["content"][0]["text"].as_str().unwrap().len());
 }
