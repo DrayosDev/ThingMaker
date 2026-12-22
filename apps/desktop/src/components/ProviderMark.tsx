@@ -78,11 +78,23 @@ function glyph(provider: Provider, id: string) {
       return <Antigravity id={`${id}-agy`} />;
     case "local":
       return <Local />;
+    case "deepseek":
+      return <Deepseek />;
     default: {
       const unknown: never = provider;
       return unknown;
     }
   }
+}
+
+/** DeepSeek: a whale in its blue, drawn small enough to read at badge size. */
+function Deepseek() {
+  return (
+    <g fill="#4d6bfe">
+      <path d="M21 10.2c-.5-1.7-1.9-2.8-3.6-2.9-1-.1-1.9.2-2.6.7C13.6 6.6 12 6 10.3 6.2 6.9 6.6 4.5 9.5 4.5 12.9c0 .5.1 1 .2 1.4-.8.2-1.5.7-1.9 1.4 1.3.5 2.7.4 3.8-.3 1 1.5 2.6 2.4 4.4 2.5 2.6.1 4.9-1.2 6.2-3.4 1 .3 2 .1 2.8-.5.9-.7 1.4-1.8 1.2-2.9-.1-.7-.1-1.3-.4-1.9z" />
+      <circle cx="16.6" cy="10.4" fill="#fff" r="1" />
+    </g>
+  );
 }
 
 /** Local Models: a chip, in the tile's green. */

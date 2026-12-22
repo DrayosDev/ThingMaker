@@ -28,6 +28,7 @@ const BRIGHT: Record<Provider, Palette> = {
   codex: { ball: "#7b98ff", ear: "#5a7cf2", shell: "#e1e8ff", shade: "#a3b4ee", visor: "#151a33", eye: "#d6e2ff", chassis: "#c7d3fb", stick: "#5d6aa6" },
   gemini: { ball: "#4285f4", ear: "#4285f4", shell: "#f7f8fc", shade: "#cfd5e2", visor: "#1a1c24", eye: "#8ab4f8", chassis: "#e6e9f1", stick: "#9aa0b0" },
   local: { ball: "#5fbf7a", ear: "#3f9d5c", shell: "#d9f2e1", shade: "#9cc9aa", visor: "#13241a", eye: "#c9f7d8", chassis: "#bfe3cb", stick: "#4f7a5e" },
+  deepseek: { ball: "#4d6bfe", ear: "#3a55e0", shell: "#dfe5ff", shade: "#a6b2ee", visor: "#10163a", eye: "#cdd7ff", chassis: "#c5cffb", stick: "#5663a8" },
 };
 
 /** Done: the provider's colours, dimmed, so a finished robot still says whose it is. */
@@ -36,6 +37,7 @@ const DIM: Record<Provider, Palette> = {
   codex: { ball: "#4b5478", ear: "#424a6b", shell: "#656b80", shade: "#4f5468", visor: "#1e2030", eye: "#858ba3", chassis: "#5a6075", stick: "#40455a" },
   gemini: { ball: "#55585f", ear: "#55585f", shell: "#7c7f87", shade: "#5f626a", visor: "#23252b", eye: "#8f93a0", chassis: "#6c6f77", stick: "#44474e" },
   local: { ball: "#4b5f51", ear: "#43554a", shell: "#6b7a70", shade: "#526157", visor: "#1d241f", eye: "#87978c", chassis: "#5f6c63", stick: "#414c45" },
+  deepseek: { ball: "#454f86", ear: "#3c4574", shell: "#666c88", shade: "#50556e", visor: "#1b1e33", eye: "#858bab", chassis: "#5a5f7c", stick: "#40455f" },
 };
 
 /** Gemini's ears, top to bottom and left then right: the spark's colours. */
@@ -44,7 +46,10 @@ const SPARK_EYES = ["#ea4335", "#fbbc04", "#ffffff", "#4285f4", "#34a853"];
 const SPARK_BITS = ["#ea4335", "#fbbc04", "#34a853", "#4285f4"];
 
 /** Heads, a row per line: A antenna, S stick, H shell, D shade, E ear, V visor. */
-const HEADS: Record<Provider, string[]> = {
+/** DeepSeek is drawn with the Local Models head, in its own colours. */
+const shapeOf = (provider: Provider): Exclude<Provider, "deepseek"> => (provider === "deepseek" ? "local" : provider);
+
+const HEADS: Record<Exclude<Provider, "deepseek">, string[]> = {
   claude: [
     "......AAA......",
     "......AAA......",
@@ -112,7 +117,7 @@ const HEADS: Record<Provider, string[]> = {
 const BODY = [".....BBBBB.....", "....BBBBBBB....", "....BB...BB...."];
 
 /** Faces: Claude's two bars, Codex's `>_` prompt, Gemini's spark eyes. */
-const FACES: Record<Provider, Array<[number, number]>> = {
+const FACES: Record<Exclude<Provider, "deepseek">, Array<[number, number]>> = {
   claude: [
     [5, 7],
     [5, 8],
@@ -211,14 +216,14 @@ export function botWidth(size: number): number {
 
 export const TinyBot = memo(function TinyBot({ provider: asked, state, role = null, size = 30, title }: { provider: Provider; state: BotState; role?: BotRole | null; size?: number; title?: string }) {
   // A provider this build does not draw yet looks like Claude's rather than breaking the row.
-  const provider: Provider = asked in HEADS ? asked : "claude";
+  const provider: Provider = asked in HEADS || asked === "deepseek" ? asked : "claude";
   const done = state === "done";
   const palette = (done ? DIM : BRIGHT)[provider];
   const hat = role ? HATS[role] : null;
   const antenna: ReactNode[] = [];
   const head: ReactNode[] = [];
   let ear = 0;
-  [...HEADS[provider], ...BODY].forEach((row, y) => {
+  [...HEADS[shapeOf(provider)], ...BODY].forEach((row, y) => {
     [...row].forEach((letter, x) => {
       const key = `${x},${y}`;
       if (letter === "A") {
@@ -234,7 +239,7 @@ export const TinyBot = memo(function TinyBot({ provider: asked, state, role = nu
       }
     });
   });
-  const eyes = (done ? SHUT : FACES[provider]).map(([x, y], index) => px(x, y, provider === "gemini" && !done ? (SPARK_EYES[index % SPARK_EYES.length] as string) : palette.eye, `e${x},${y}`));
+  const eyes = (done ? SHUT : FACES[shapeOf(provider)]).map(([x, y], index) => px(x, y, provider === "gemini" && !done ? (SPARK_EYES[index % SPARK_EYES.length] as string) : palette.eye, `e${x},${y}`));
   return (
     <svg
       aria-hidden={title ? undefined : true}

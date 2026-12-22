@@ -53,6 +53,7 @@ fn launch(provider: Provider, root: &std::path::Path, model: Option<String>, eff
             (LaunchTarget::executable(agy), AgentLaunch::Gemini(options))
         }
         Provider::Local => unimplemented!("local models are exercised in local_chat.rs"),
+        Provider::Deepseek => unimplemented!("DeepSeek is exercised in deepseek_team.rs"),
     }
 }
 
@@ -75,7 +76,7 @@ async fn run(orchestrator: Provider, worker: WorkerSlot) {
     let (model, effort) = match orchestrator {
         Provider::Claude => (Some("sonnet".to_string()), Some("low".to_string())),
         Provider::Codex => (Some("gpt-6-luna".to_string()), Some("low".to_string())),
-        Provider::Gemini | Provider::Local => unreachable!("not orchestrated in this test"),
+        Provider::Gemini | Provider::Local | Provider::Deepseek => unreachable!("not orchestrated in this test"),
     };
     let (target, mut agent) = launch(orchestrator, scratch.path(), model, effort);
     let key = agent.session_id();

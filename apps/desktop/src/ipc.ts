@@ -160,6 +160,7 @@ import {
   type CrewDigest,
 } from "@thingmaker/contracts";
 import { t } from "./i18n";
+import type { DeepseekKey, DeepseekMoney } from "./deepseek";
 
 function toDesktopError(error: unknown): DesktopError {
   if (isDesktopError(error)) return error;
@@ -479,6 +480,11 @@ export const api = {
     return call<{ runId: string }>(COMMANDS.providerLoginStart, { provider, onEvent: channel, account: account ?? null });
   },
   providerLoginCancel: (runId: string) => call<boolean>(COMMANDS.providerLoginCancel, { runId }),
+  deepseekKeyStatus: () => call<DeepseekKey>(COMMANDS.deepseekKeyStatus),
+  /** The key is sent once, checked with DeepSeek and kept in the keychain; it is never sent back. */
+  deepseekKeySet: (key: string) => call<DeepseekKey>(COMMANDS.deepseekKeySet, { key }),
+  deepseekKeyClear: () => call<DeepseekKey>(COMMANDS.deepseekKeyClear),
+  deepseekBalance: () => call<DeepseekMoney>(COMMANDS.deepseekBalance),
   providerModels: (provider: Provider) => call<ProviderModel[]>(COMMANDS.providerModels, { provider }),
   localStatus: () => call<LocalStatus>(COMMANDS.localStatus),
   localStart: () => call<string>(COMMANDS.localStart),

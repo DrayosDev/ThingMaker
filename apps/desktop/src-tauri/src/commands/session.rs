@@ -123,7 +123,7 @@ fn trusted_workspace(state: &AppState, workspace_id: &str) -> CommandResult<thin
 /// been agreed to be one where this machine runs the project's code, so an
 /// unattended run accepting its own edits is inside that agreement; anything
 /// else is not, and the run plans rather than acts.
-fn permission_for(record: &WorkspaceRecord) -> PermissionStance {
+pub(super) fn permission_for(record: &WorkspaceRecord) -> PermissionStance {
     match record.trust_state {
         TrustState::TrustedLocal => PermissionStance::AcceptEdits,
         _ => PermissionStance::ReadOnly,
@@ -146,6 +146,7 @@ fn transcript_exists(state: &AppState, provider: Provider, root: &Path, session_
                 .any(|a| conversation_path(&accounts::account_folder(&state.data_dir, a.provider, &a.id), session_id).is_file())
         }
         Provider::Local => thingmaker_supervisor::agents::local::conversation_exists(&thingmaker_supervisor::agents::local::local_home(&state.data_dir), root, session_id),
+        Provider::Deepseek => thingmaker_supervisor::agents::deepseek::transcript_path(&thingmaker_supervisor::agents::deepseek::deepseek_home(&state.data_dir), root, session_id).is_file(),
     }
 }
 
@@ -215,6 +216,9 @@ pub(crate) fn build_launch_for_account(
         }
         return local_launch(state, root, record, model, effort, resume, reserved);
     }
+    if provider == Provider::Deepseek {
+        return super::deepseek::launch(state, root, record, model, effort, resume, reserved);
+    }
     let resolved = state.resolve_provider(provider)?;
     Ok(match provider {
         Provider::Claude => {
@@ -254,7 +258,7 @@ pub(crate) fn build_launch_for_account(
             options.resume = resume;
             (LaunchTarget::executable(resolved.program), AgentLaunch::Gemini(options))
         }
-        Provider::Local => unreachable!("a local launch returns above"),
+        Provider::Local | Provider::Deepseek => unreachable!("a local or DeepSeek launch returns above"),
     })
 }
 
@@ -521,7 +525,7 @@ pub async fn session_open(request: OpenRequest, state: State<'_, AppState>) -> C
             request.model.clone().or_else(|| read_setting("claudeOrchestratorModel")).or_else(|| Some(CLAUDE_ORCHESTRATOR_MODEL.to_string())),
             request.reasoning_effort.clone().or_else(|| read_setting("claudeOrchestratorEffort")).or_else(|| Some(CLAUDE_ORCHESTRATOR_EFFORT.to_string())),
         ),
-        Provider::Codex | Provider::Gemini | Provider::Local => (request.model.clone(), request.reasoning_effort.clone()),
+        Provider::Codex | Provider::Gemini | Provider::Local | Provider::Deepseek => (request.model.clone(), request.reasoning_effort.clone()),
     };
     let resume = match &request.mode {
         OpenRequestMode::Resume { session_id } => Some(session_id.clone()),
@@ -1346,6 +1350,10 @@ pub fn session_token_usage(request: TokenUsageRequest, state: State<'_, AppState
         // Free, so there is nothing to count against; each reply carries its
         // own totals.
         Provider::Local => Err(DesktopError::unsupported("Local Models are free; their usage is not tracked")),
+        Provider::Deepseek => {
+            use thingmaker_supervisor::agents::{claude::transcript_usage, deepseek};
+            transcript_usage::read_transcript_usage(&deepseek::transcript_path(&deepseek::deepseek_home(&state.data_dir), root, id.as_str()))
+        }
     }
 }
 

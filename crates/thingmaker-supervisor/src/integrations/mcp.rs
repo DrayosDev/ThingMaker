@@ -431,6 +431,8 @@ pub fn install_args(provider: Provider, spec: &McpServerSpec, scope: McpScope) -
         // A local session never uses the person's MCP servers: they could
         // carry its work off the computer.
         Provider::Local => Err("Local Models sessions do not use MCP servers".into()),
+        // DeepSeek sessions keep their own settings folder, apart from the person's.
+        Provider::Deepseek => Err("DeepSeek sessions do not use the MCP servers installed for other agents".into()),
         Provider::Claude => {
             let json = match &spec.transport {
                 McpTransport::Stdio { command, args, env } => json!({ "type": "stdio", "command": command, "args": args, "env": env }),
@@ -507,7 +509,7 @@ pub fn remove_args(provider: Provider, name: &str, scope: McpScope) -> Vec<Strin
     match provider {
         Provider::Claude => vec!["mcp".into(), "remove".into(), "-s".into(), if scope == McpScope::Local { "local".into() } else { "user".into() }, name.into()],
         Provider::Codex | Provider::Gemini => vec!["mcp".into(), "remove".into(), name.into()],
-        Provider::Local => Vec::new(),
+        Provider::Local | Provider::Deepseek => Vec::new(),
     }
 }
 

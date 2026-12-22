@@ -323,6 +323,8 @@ impl AppState {
                 })?;
                 Ok(ResolvedProvider { provider, program, prefix_args: Vec::new(), source: "discovered" })
             }
+            // DeepSeek runs on the Claude adapter, so it is found where that is.
+            Provider::Deepseek => self.resolve_provider(Provider::Claude).map(|resolved| ResolvedProvider { provider, ..resolved }),
             // Local Models: Ollama's own program. A local agent also needs
             // the Claude adapter, which its launch resolves for itself.
             Provider::Local => {

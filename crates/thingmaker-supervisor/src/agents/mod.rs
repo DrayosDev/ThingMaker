@@ -17,6 +17,7 @@ pub mod accounts;
 pub mod auth;
 pub mod claude;
 pub mod codex;
+pub mod deepseek;
 pub mod events;
 pub mod gemini;
 pub mod limit_error;
@@ -74,10 +75,13 @@ pub enum Provider {
     Gemini,
     /// Models in Ollama on this computer: free, and private.
     Local,
+    /// DeepSeek's models over its Anthropic-compatible API, on Claude Code's
+    /// own tools and loop (see `agents::deepseek`). Signed in with an API key.
+    Deepseek,
 }
 
 impl Provider {
-    pub const ALL: [Provider; 4] = [Provider::Claude, Provider::Codex, Provider::Gemini, Provider::Local];
+    pub const ALL: [Provider; 5] = [Provider::Claude, Provider::Codex, Provider::Gemini, Provider::Local, Provider::Deepseek];
 
     /// Whether a session on this provider can lead a team: it has to take
     /// the session's own `team` MCP server. Gemini takes one only over
@@ -106,6 +110,7 @@ impl Provider {
             Self::Codex => "codex",
             Self::Gemini => "gemini",
             Self::Local => "local",
+            Self::Deepseek => "deepseek",
         }
     }
 
@@ -118,6 +123,7 @@ impl Provider {
             "codex" => Some(Self::Codex),
             "gemini" => Some(Self::Gemini),
             "local" => Some(Self::Local),
+            "deepseek" => Some(Self::Deepseek),
             _ => None,
         }
     }
@@ -129,6 +135,7 @@ impl Provider {
             Self::Codex => "Codex",
             Self::Gemini => "Gemini",
             Self::Local => "Local Models",
+            Self::Deepseek => "DeepSeek",
         }
     }
 }
@@ -148,6 +155,7 @@ impl AgentLaunch {
     pub fn provider(&self) -> Provider {
         match self {
             Self::Claude(options) if options.local.is_some() => Provider::Local,
+            Self::Claude(options) if options.deepseek.is_some() => Provider::Deepseek,
             Self::Claude(_) => Provider::Claude,
             Self::Codex(options) if options.local => Provider::Local,
             Self::Codex(_) => Provider::Codex,
@@ -256,6 +264,7 @@ impl AgentLaunch {
     /// session's own (see `agents::local`).
     pub fn environment(&self) -> Vec<(String, String)> {
         match self {
+            Self::Claude(options) if options.deepseek.is_some() => options.deepseek.iter().flat_map(deepseek::DeepseekTarget::environment).collect(),
             Self::Claude(options) => match &options.local {
                 Some(local) => {
                     let mut env = local.environment();

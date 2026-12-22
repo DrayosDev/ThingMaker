@@ -1528,7 +1528,8 @@ export const useStore = create<State>((set, get) => ({
       // checks foreground ownership before starting a CLI, including for calls from the phone.
       const usageInterval = 5 * 60_000;
       const readUsage = () => {
-        for (const provider of PROVIDERS) if (provider !== "local") void get().refreshUsage(provider);
+        // Local Models are free and DeepSeek is paid by balance, not quota: neither has a usage reading.
+        for (const provider of PROVIDERS) if (provider !== "local" && provider !== "deepseek") void get().refreshUsage(provider);
       };
       if (!IS_REMOTE && navigator.userAgent.includes("Windows")) {
         let nextUsagePoll = 0;

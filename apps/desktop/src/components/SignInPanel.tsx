@@ -22,6 +22,7 @@ import { ProviderAccounts } from "./ProviderAccounts";
 import { TerminalPane } from "./TerminalPane";
 import { UsageMeter } from "./UsageMeter";
 import { UsageBack } from "./UsageBack";
+import { DeepseekCard } from "./DeepseekCard";
 import { IconDots, IconRefresh } from "./icons";
 
 /** What a provider signs in with, for someone who has not yet. */
@@ -30,6 +31,7 @@ const USES = (): Record<Provider, string> => ({
   codex: t("Uses your ChatGPT plan"),
   gemini: t("Uses your Google account through Antigravity CLI"),
   local: t("Runs models on this computer through Ollama: free, and private"),
+  deepseek: t("Uses your DeepSeek API key: you pay for what you use"),
 });
 
 /** How it signs in and runs, for the details. */
@@ -38,6 +40,7 @@ const SIGNS_IN_WITH = (): Record<Provider, string> => ({
   codex: t("Your ChatGPT plan, through its app-server"),
   gemini: t("Your Google account, through Antigravity CLI"),
   local: t("Ollama on this computer; there is nothing to sign in to"),
+  deepseek: t("An API key from platform.deepseek.com, kept in this computer's keychain"),
 });
 
 /** Where a sign-in run is, as the person reads it. */
@@ -407,6 +410,8 @@ export function SignInPanel() {
                 {/* Image models run on the computer itself; the phone's screens leave them out. */}
                 {!IS_REMOTE && <LocalImagesCard />}
               </Fragment>
+            ) : info.provider === "deepseek" ? (
+              <DeepseekCard info={info} key={info.provider} />
             ) : (
               <ProviderRow info={info} key={`${info.provider}-${accounts[info.provider]?.find((account) => account.active)?.id ?? "default"}`} />
             ),

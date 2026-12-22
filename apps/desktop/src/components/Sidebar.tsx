@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { IS_REMOTE } from "../remote/mode";
 import { PhoneAppSettings } from "../remote/PhoneAppSettings";
 import type { Provider, QuickChat } from "@thingmaker/contracts";
+import { DeepseekMeter } from "./DeepseekMeter";
 import { PROVIDERS, PROVIDER_LABELS } from "@thingmaker/contracts";
 import { useStore, sessionTitle, basenameOf as basename, isWorkerIn, sessionContinuation } from "../store";
 import { api } from "../ipc";
@@ -1344,6 +1345,7 @@ export function Sidebar() {
             ));
           })}
         </div>}
+        <div className="sidebar-meters small muted"><DeepseekMeter /></div>
         {IS_REMOTE && <PhoneAppSettings />}
         <div className="row remote-hidden">
           <button
