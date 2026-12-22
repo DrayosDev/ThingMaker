@@ -82,3 +82,14 @@ export async function notify(kind: AttentionKind, workspaceName: string): Promis
     return false;
   }
 }
+
+/** Helpers finished while their orchestrator was idle; the body says only how many, never what. */
+export async function notifyJobs(workspaceName: string, title: string, summary: string): Promise<boolean> {
+  if (!(await ensurePermission())) return false;
+  try {
+    sendNotification({ title, body: `${workspaceName}: ${summary}` });
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -31,6 +31,7 @@ import { BigThingBand, BigThingTurnCard, SideNotesCard } from "./BigThingLinks";
 import { TeamChatBand, TeamChatTurn } from "./TeamChat";
 import { teamChatOf } from "../teamChatTurns";
 import { BackgroundTasksButton } from "./BackgroundTasks";
+import { JobsDoneNotice } from "./JobsDoneNotice";
 import { bigThingTurnOf, splitSideNotes, userMessageText } from "../bigThingTurns";
 import { DocumentWarnings } from "./DocumentWarnings";
 import { DocumentText } from "./DocumentText";
@@ -1315,6 +1316,7 @@ export function SessionPanel({ sessionId }: { sessionId: string }) {
         <QueueStrip active={active} canSteer={canSteer} queue={projection.queue} sessionId={sessionId} />
         {!isWorker && <QuotaRecovery sessionId={sessionId} />}
         {!isWorker && <ContinuityNotice sessionId={sessionId} />}
+        {!isWorker && <JobsDoneNotice sessionId={sessionId} />}
         <NestedBanner sessionId={sessionId} />
         <NestedReportsStrip sessionId={sessionId} />
         <div className="composer-card">

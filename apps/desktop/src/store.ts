@@ -54,9 +54,9 @@ import type {
   ProviderVersion,
   TurnPhase,
 } from "@thingmaker/contracts";
-import { CREW_OPEN_EVENT, EMPTY_COMBO, JOB_EVENT, TEAM_CHAT_EVENT, type TeamChatView, ULTRA_REVIEW_EVENT, type UltraReview, type UrDecision, type UrStartRequest, SESSION_TITLE_EVENT, type SessionTitleChange, ODYSSEY_STATE_NOTE, PROVIDERS, PROVIDER_LABELS, BIGTHING_EVENT, asConfigOptions, ACCOUNT_PROVIDERS, isEffortOption, isRetiredModel, localAgentHarness, parseLocalModel, type LocalSessionSetup, type AccountView, type Combo, type JobView, type ProviderModel, type BigThingEvent, type BigThingRuntime, type NestedReport, type TeamPreset, type RenameReport, type WipeReport, type WorkerSlot, isLocalImageModel } from "@thingmaker/contracts";
+import { CREW_OPEN_EVENT, EMPTY_COMBO, JOB_EVENT, TEAM_CHAT_EVENT, type TeamChatView, ULTRA_REVIEW_EVENT, type UltraReview, type UrDecision, type UrStartRequest, SESSION_TITLE_EVENT, type SessionTitleChange, ODYSSEY_STATE_NOTE, PROVIDERS, PROVIDER_LABELS, BIGTHING_EVENT, asConfigOptions, ACCOUNT_PROVIDERS, isEffortOption, isRetiredModel, localAgentHarness, parseLocalModel, type LocalSessionSetup, type AccountView, type BackgroundTask, type Combo, type JobView, type ProviderModel, type BigThingEvent, type BigThingRuntime, type NestedReport, type TeamPreset, type RenameReport, type WipeReport, type WorkerSlot, isLocalImageModel } from "@thingmaker/contracts";
 import { isLocalChat } from "./localModels";
-import { HANDOFF_SPLIT, handoffBrief, hasConversation, helperPresetFrom, newPreset, readHelperPresets, readPresets, uniqueName, upsertHelperPreset, upsertJob, upsertPreset, withoutHandoff, type HelperPreset } from "./team";
+import { HANDOFF_SPLIT, handoffBrief, hasConversation, helperPresetFrom, newPreset, readHelperPresets, readPresets, uniqueName, upsertHelperPreset, isOpen, upsertJob, upsertPreset, withoutHandoff, type HelperPreset } from "./team";
 import { copiesItself, forkBranch, forkTitle, type ForkPoint } from "./fork";
 import { sessionUsesActiveAccount } from "./quotaRecovery";
 import { continuityBrief, continuityMarkdown } from "./continuity";
@@ -75,7 +75,8 @@ const CATALOG_DISMISSED_KEY = "catalogDismissedUpdates";
 let projectTeamWrite = Promise.resolve();
 import { t } from "./i18n";
 import { api } from "./ipc";
-import { notify, shouldNotify } from "./notifications";
+import { notify, notifyJobs, shouldNotify } from "./notifications";
+import { endedNow, noticeSummary, noticeTitle, processEndedNow, withFinished, withFinishedProcess, type JobNotice } from "./jobNotice";
 import { CLAUDE_RETRY_MS, claudeUsageFrom } from "./odysseyClaudeQuota";
 import { applyEvent, emptyProjection, EMPTY_QUEUE, type Card, type Projection } from "./projection";
 import { readSetup, writeSetup } from "./setupProgress";
@@ -274,6 +275,9 @@ type State = {
   teams: Record<string, Combo>;
   /** Jobs per orchestrator session (by attachment handle), oldest first. */
   jobs: Record<string, JobView[]>;
+  /** Helpers that finished while their orchestrator was idle, per session (jobNotice.ts). */
+  jobNotices: Record<string, JobNotice>;
+  dismissJobNotice: (sessionId: string) => void;
   /** Each live session's agent chat, as the host last reported it. */
   teamChat: Record<string, TeamChatView>;
   /** Reads a session's agent chat again; false when the host could not say. */
@@ -720,6 +724,46 @@ function attentionFor(event: EventEnvelope, current: AttentionKind): AttentionKi
     return payload.phase === "succeeded" ? "completed" : "failed";
   }
   return current;
+}
+
+/**
+ * A helper that ends while its orchestrator is idle: a notice in the chat and,
+ * once the whole batch is done and nobody is looking, one OS notification.
+ * An awake orchestrator reads its own results, so it is left alone.
+ */
+function announceFinishedJob(get: Get, set: Set, previous: JobView | undefined, job: JobView) {
+  const session = get().sessions[job.orchestrator];
+  if (!session || !endedNow(previous, job, Date.now())) return;
+  if (sessionIsAwake(session)) return;
+  const processesOpen = [...session.projection.background.values()].filter((task) => task.state === "running").length;
+  raiseNotice(get, set, job.orchestrator, withFinished(get().jobNotices[job.orchestrator], job, get().jobs[job.orchestrator] ?? [], Date.now(), processesOpen));
+}
+
+/** The same for a command the agent left running in the background, when it ends by itself. */
+function announceFinishedProcess(get: Get, set: Set, sessionId: string, previous: BackgroundTask | undefined, task: BackgroundTask) {
+  const session = get().sessions[sessionId];
+  if (!session || !processEndedNow(previous, task) || sessionIsAwake(session)) return;
+  const open = [...session.projection.background.values()].filter((entry) => entry.state === "running").length
+    + (get().jobs[sessionId] ?? []).filter((job) => isOpen(job)).length;
+  raiseNotice(get, set, sessionId, withFinishedProcess(get().jobNotices[sessionId], task, open, Date.now()));
+}
+
+function sessionIsAwake(session: LiveSession): boolean {
+  const foreground = session.projection.foreground;
+  return foreground === "running" || foreground === "awaiting_user" || foreground === "cancelling";
+}
+
+/** Keeps the notice and, once nothing is left going and nobody is looking, sends one OS notification. */
+function raiseNotice(get: Get, set: Set, sessionId: string, notice: JobNotice) {
+  const session = get().sessions[sessionId];
+  if (!session) return;
+  set({ jobNotices: { ...get().jobNotices, [sessionId]: notice } });
+  const view = get().view;
+  const viewing = view.kind === "session" && view.sessionId === sessionId && windowFocused();
+  const settings = get().settings;
+  if (notice.open > 0 || viewing || !settings || !shouldNotify(settings, "completed", session.workspaceId)) return;
+  const workspace = get().workspaces.find((entry) => entry.id === session.workspaceId);
+  void notifyJobs(workspace ? basenameOf(workspace.displayPath) : t("a workspace"), noticeTitle(notice), noticeSummary(notice));
 }
 
 /** Whether a live session is a worker a delegation opened. */
@@ -1260,7 +1304,12 @@ async function attachLive(get: Get, set: Set, handle: SessionHandle, workspaceId
     const worker = isWorkerSession(get, id, current);
     for (const event of events) {
       if (BigInt(event.sequence) <= BigInt(current.projection.lastSequence)) continue;
+      const taskBefore = event.payload.type === "background_task" ? current.projection.background.get(event.payload.taskId) : undefined;
       applyEvent(current.projection, event);
+      if (event.payload.type === "background_task" && !worker) {
+        const { type: _kind, ...task } = event.payload;
+        announceFinishedProcess(get, set, id, taskBefore, task);
+      }
       // A worker reports to its orchestrator, whose Agents tab shows it; its
       // own turns finishing are not the user's to acknowledge.
       if (!viewing && !worker) attention = attentionFor(event, attention);
@@ -1386,6 +1435,7 @@ export const useStore = create<State>((set, get) => ({
   drafts: {},
   teams: {},
   jobs: {},
+  jobNotices: {},
   teamChat: {},
   teamChatUnknown: {},
   ultraReviews: {},
@@ -3133,9 +3183,16 @@ export const useStore = create<State>((set, get) => ({
     }
   },
 
+  dismissJobNotice(sessionId) {
+    if (!get().jobNotices[sessionId]) return;
+    const { [sessionId]: _closed, ...rest } = get().jobNotices;
+    set({ jobNotices: rest });
+  },
+
   noteJob(job) {
     const previous = get().jobs[job.orchestrator]?.find((existing) => existing.id === job.id);
     set({ jobs: { ...get().jobs, [job.orchestrator]: upsertJob(get().jobs[job.orchestrator], job) } });
+    announceFinishedJob(get, set, previous, job);
     // A worker closed for being idle is archived by the host: the sidebar
     // reads the rows again so it leaves the live list.
     if (job.workerClosed && !previous?.workerClosed) {
